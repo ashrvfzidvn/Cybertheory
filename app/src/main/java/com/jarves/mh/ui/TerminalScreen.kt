@@ -181,9 +181,11 @@ fun TerminalScreen(
 
     Scaffold(
         modifier = if (compactHeader) Modifier else Modifier.statusBarsPadding(),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             if (compactHeader) {
-                Column {
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Column {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -220,6 +222,7 @@ fun TerminalScreen(
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f))
+                    }
                 }
             } else {
                 TopAppBar(

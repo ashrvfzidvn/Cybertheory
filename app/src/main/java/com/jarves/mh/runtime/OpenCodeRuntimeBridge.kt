@@ -38,17 +38,17 @@ class OpenCodeRuntimeBridge(
         selectedSkill: String?,
     ): String {
         val sessionId = UUID.randomUUID().toString()
+        _events.tryEmit(RuntimeEvent.SessionStarted(sessionId))
         withContext(Dispatchers.IO) {
-            val runtime = runtimeInstaller.currentRuntime()
-                ?: error("Runtime is not installed")
-            val projectDir = File(runtimeInstaller.workspaceRoot, projectSlug).apply { mkdirs() }
+            val runtime = runtimeInstaller.installedRuntime()
+            val projectDir = File(runtime.rootfs, "workspace/$projectSlug").apply { mkdirs() }
 
             val env = linkedMapOf<String, String>(
                 "HOME" to "/root",
                 "TERM" to "xterm-256color",
                 "NO_COLOR" to "1",
             )
-            val apiKey = provider.apiKey.ifBlank { localServerPlaceholderKey(provider) }
+            val apiKey = provider.authToken.ifBlank { localServerPlaceholderKey(provider) }
             if (apiKey.isNotBlank()) {
                 when (provider.kind) {
                     ProviderKind.ANTHROPIC -> env["ANTHROPIC_API_KEY"] = apiKey
@@ -82,24 +82,32 @@ class OpenCodeRuntimeBridge(
             val envPrefix = env.entries.joinToString(" ") { (k, v) ->
                 "$k='${v.replace("'", "'\"'\"'")}'"
             }
-            val guestCommand = "cd '${projectDir.absolutePath.replace("'", "'\"'\"'")}' && $envPrefix $quotedCmd"
+            val guestCommand = "cd '/workspace/$projectSlug' && $envPrefix $quotedCmd"
 
-            val process = runtimeInstaller.startGuestProcess(runtime.proot, guestCommand)
+            val prootArgs = listOf(
+                runtime.proot.absolutePath,
+                "-0",
+                "-r", runtime.rootfs.absolutePath,
+                "-w", "/workspace/$projectSlug",
+                "/bin/sh", "-lc", guestCommand,
+            )
+            val process = ProcessBuilder(prootArgs)
+                .directory(projectDir)
+                .redirectErrorStream(true)
+                .start()
             activeProcesses[sessionId] = process
 
             try {
-                val output = StringBuilder()
                 process.inputStream.bufferedReader().use { reader ->
                     var line: String?
                     while (reader.readLine().also { line = it } != null) {
                         val text = line.orEmpty()
-                        output.appendLine(text)
-                        _events.tryEmit(RuntimeEvent.MessageDelta(sessionId, text + "\n"))
+                        _events.tryEmit(RuntimeEvent.AssistantDelta(sessionId, text + "\n"))
                     }
                 }
                 val exitCode = process.waitFor()
                 if (exitCode == 0) {
-                    _events.tryEmit(RuntimeEvent.TurnCompleted(sessionId, output.toString().trim()))
+                    _events.tryEmit(RuntimeEvent.SessionCompleted(sessionId))
                 } else {
                     _events.tryEmit(RuntimeEvent.SessionFailed(sessionId, "OpenCode exited with code $exitCode"))
                 }

@@ -687,7 +687,6 @@ class RuntimeInstaller(private val context: Context) {
         expectedVersion: String,
         onProgress: suspend (RuntimeInstallProgress) -> Unit,
     ) {
-        ensureNodeInstalled(runtime.proot, onProgress)
         val versionSpec = if (expectedVersion == "latest") "opencode-ai" else "opencode-ai@$expectedVersion"
         onProgress(RuntimeInstallProgress(str(R.string.rt_install_installing_version, "OpenCode", expectedVersion), 0.5f))
         val installCmd =

@@ -48,7 +48,7 @@ class OpenCodeRuntimeBridge(
                 "TERM" to "xterm-256color",
                 "NO_COLOR" to "1",
             )
-            val apiKey = provider.authToken.ifBlank { localServerPlaceholderKey(provider) }
+            val apiKey = localServerPlaceholderKey(provider)
             if (apiKey.isNotBlank()) {
                 when (provider.kind) {
                     ProviderKind.ANTHROPIC -> env["ANTHROPIC_API_KEY"] = apiKey
